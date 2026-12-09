@@ -31,9 +31,9 @@ CSV / sample data
 
 ## AI safety boundary
 
-The Q&A layer prompts Claude to use a fixed schema and rejects responses that do not begin with `SELECT`.
+The Q&A layer prompts Claude to use a fixed schema and only runs a single `SELECT` statement. A second statement after a semicolon is refused (DuckDB would happily run `SELECT ...; DROP TABLE txns`), and so are file-reading table functions like `read_csv_auto()` and scanning a file by name, which would read outside the dataset.
 
-That is a **basic guard**, not a production SQL sandbox. A production version should use a proper SQL parser/AST validator, statement-count validation, query limits, timeouts, and isolated execution.
+That is still a **basic guard**, not a production SQL sandbox. A production version should use a proper SQL parser/AST validator, query limits, timeouts, and isolated execution.
 
 ## Repository layout
 
