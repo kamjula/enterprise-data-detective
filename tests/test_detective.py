@@ -115,3 +115,30 @@ def test_non_select_sql_is_refused(monkeypatch, csv_path):
     stub_claude(monkeypatch, "DROP TABLE txns")
     with pytest.raises(ValueError, match="non-SELECT"):
         ask_claude.ask("delete everything")
+
+
+def test_second_statement_after_a_select_is_refused(monkeypatch, csv_path):
+    stub_claude(monkeypatch, "SELECT COUNT(*) AS n FROM txns; DROP TABLE txns")
+    with pytest.raises(ValueError, match="more than one statement"):
+        ask_claude.ask("how many transactions are there?")
+
+
+def test_reading_a_file_outside_the_data_is_refused(monkeypatch, csv_path):
+    stub_claude(monkeypatch,
+                "SELECT * FROM read_csv_auto('/etc/hosts', header=false)")
+    with pytest.raises(ValueError, match="file or database access"):
+        ask_claude.ask("show me that file")
+
+
+def test_scanning_a_file_by_name_is_refused(monkeypatch, csv_path):
+    stub_claude(monkeypatch, "SELECT COUNT(*) AS n FROM 'data/transactions.csv'")
+    with pytest.raises(ValueError, match="file or database access"):
+        ask_claude.ask("how many transactions are there?")
+
+
+def test_trailing_semicolon_and_semicolon_in_a_name_still_run(
+        monkeypatch, csv_path):
+    stub_claude(monkeypatch,
+                "SELECT COUNT(*) AS n FROM txns WHERE merchant = 'a;b';")
+    out = ask_claude.ask("any sales at a;b?")
+    assert int(out["result"]["n"].iloc[0]) == 0

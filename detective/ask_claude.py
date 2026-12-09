@@ -35,6 +35,38 @@ Columns:
   channel         TEXT     -- 'online', 'in_store', 'atm', 'mobile'
 """
 
+# A query that starts with SELECT can still do damage in DuckDB: a second
+# statement after a semicolon runs too (SELECT ...; DROP TABLE txns), and
+# table functions like read_csv_auto() read files outside the dataset.
+# Block those, plus the statements that attach or export databases.
+BLOCKED = re.compile(
+    r"\b(read_csv|read_csv_auto|read_file|read_text|read_blob|read_parquet|"
+    r"parquet_scan|read_json|read_json_auto|st_read|attach|copy|pragma|"
+    r"install|load|export|import)\b",
+    re.IGNORECASE,
+)
+
+
+def check_sql(sql: str) -> str:
+    """Return the query if it is one plain SELECT, else raise ValueError."""
+    sql = sql.strip()
+    if sql.endswith(";"):
+        sql = sql[:-1].strip()
+    if not re.match(r"select\b", sql, re.IGNORECASE):
+        raise ValueError(f"Refusing to run non-SELECT query:\n{sql}")
+    # Look past string literals and comments, so a ';' inside a merchant
+    # name is fine but one between two statements is not.
+    bare = re.sub(r"'(?:[^']|'')*'", "''", sql)
+    bare = re.sub(r"--[^\n]*|/\*.*?\*/", " ", bare, flags=re.DOTALL)
+    if ";" in bare:
+        raise ValueError(
+            f"Refusing to run more than one statement:\n{sql}")
+    if BLOCKED.search(bare) or re.search(r"\b(from|join)\s+''", bare, re.I):
+        raise ValueError(
+            f"Refusing to run query with file or database access:\n{sql}")
+    return sql
+
+
 PROMPT = """You are a SQL assistant for a DuckDB database.
 {schema}
 
@@ -63,9 +95,8 @@ def ask(question: str) -> dict:
     sql = msg.content[0].text.strip()
     sql = re.sub(r"^```(?:sql)?|```$", "", sql, flags=re.MULTILINE).strip()
 
-    # 2. Safety check: only allow read-only SELECT queries
-    if not sql.lower().lstrip().startswith("select"):
-        raise ValueError(f"Refusing to run non-SELECT query:\n{sql}")
+    # 2. Safety check: one read-only SELECT, nothing after it
+    sql = check_sql(sql)
 
     # 3. Run the query with DuckDB against the CSV
     con = duckdb.connect()
