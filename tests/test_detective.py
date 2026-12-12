@@ -142,3 +142,26 @@ def test_trailing_semicolon_and_semicolon_in_a_name_still_run(
                 "SELECT COUNT(*) AS n FROM txns WHERE merchant = 'a;b';")
     out = ask_claude.ask("any sales at a;b?")
     assert int(out["result"]["n"].iloc[0]) == 0
+
+
+def test_file_hidden_in_a_comma_join_is_refused(monkeypatch, csv_path):
+    stub_claude(monkeypatch,
+                "SELECT COUNT(*) AS n FROM txns, 'data/transactions.csv'")
+    with pytest.raises(ValueError, match="file or database access"):
+        ask_claude.ask("how many transactions are there?")
+
+
+def test_other_file_reading_functions_are_refused(monkeypatch, csv_path):
+    for sql in ("SELECT * FROM glob('*')",
+                "SELECT * FROM read_ndjson('data/transactions.csv')"):
+        stub_claude(monkeypatch, sql)
+        with pytest.raises(ValueError, match="file or database access"):
+            ask_claude.ask("show me the files")
+
+
+def test_in_list_of_names_still_runs(monkeypatch, csv_path):
+    stub_claude(monkeypatch,
+                "SELECT COUNT(*) AS n FROM txns "
+                "WHERE merchant IN ('Shop', 'Cafe', 'Store')")
+    out = ask_claude.ask("how many at those shops?")
+    assert int(out["result"]["n"].iloc[0]) == 40
