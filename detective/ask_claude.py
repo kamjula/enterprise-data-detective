@@ -41,7 +41,9 @@ Columns:
 # Block those, plus the statements that attach or export databases.
 BLOCKED = re.compile(
     r"\b(read_csv|read_csv_auto|read_file|read_text|read_blob|read_parquet|"
-    r"parquet_scan|read_json|read_json_auto|st_read|attach|copy|pragma|"
+    r"parquet_scan|parquet_file_metadata|read_json|read_json_auto|"
+    r"read_json_objects|read_ndjson|read_xlsx|glob|sqlite_scan|delta_scan|"
+    r"iceberg_scan|st_read|attach|copy|pragma|"
     r"install|load|export|import)\b",
     re.IGNORECASE,
 )
@@ -62,6 +64,14 @@ def check_sql(sql: str) -> str:
         raise ValueError(
             f"Refusing to run more than one statement:\n{sql}")
     if BLOCKED.search(bare) or re.search(r"\b(from|join)\s+''", bare, re.I):
+        raise ValueError(
+            f"Refusing to run query with file or database access:\n{sql}")
+    # A file can also hide in a comma join: FROM txns, 'other.csv' cross
+    # joins that file in. Only look after the first FROM, and skip literals
+    # that end an IN list or a function call (followed by ',' or ')'), so
+    # WHERE merchant IN ('a', 'b') still runs.
+    tail = re.split(r"\bfrom\b", bare, maxsplit=1, flags=re.I)
+    if len(tail) > 1 and re.search(r",\s*''(?!\s*[,)])", tail[1]):
         raise ValueError(
             f"Refusing to run query with file or database access:\n{sql}")
     return sql
