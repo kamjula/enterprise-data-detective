@@ -49,6 +49,26 @@ def test_profile_reports_shape_missing_duplicates_and_dates():
     assert rep["date_range"]["max"].startswith("2025-03-30")
 
 
+def test_profile_of_an_empty_frame_reports_zero_missing_pct():
+    rep = profile(frame([]))
+    assert rep["rows"] == 0
+    assert all(c["missing_pct"] == 0.0 for c in rep["columns_detail"])
+
+
+def test_profile_skips_a_dateish_column_that_does_not_parse():
+    # "update_notes" contains "date" but holds free text; the real
+    # timestamp column after it should still give the date range
+    df = pd.DataFrame({
+        "update_notes": ["called the bank", "emailed twice"],
+        "timestamp": ["2025-03-01 10:00:00", "2025-03-05 10:00:00"],
+        "amount": [10.0, 20.0],
+    })
+    rep = profile(df)
+    assert rep["date_range"]["column"] == "timestamp"
+    assert rep["date_range"]["min"].startswith("2025-03-01")
+    assert rep["date_range"]["max"].startswith("2025-03-05")
+
+
 # anomaly rules
 
 def test_ordinary_transactions_are_not_flagged():
