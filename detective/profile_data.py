@@ -25,7 +25,7 @@ def profile(df: pd.DataFrame) -> dict:
             "column": col,
             "dtype": str(df[col].dtype),
             "missing": int(df[col].isna().sum()),
-            "missing_pct": round(df[col].isna().mean() * 100, 1),
+            "missing_pct": round(df[col].isna().mean() * 100, 1) if len(df) else 0.0,
             "unique": int(df[col].nunique()),
         })
     report["columns_detail"] = col_summary
@@ -49,7 +49,9 @@ def profile(df: pd.DataFrame) -> dict:
                     "min": str(parsed.min()),
                     "max": str(parsed.max()),
                 }
-            break
+                break
+            # a date-ish name is not always a date column ("update_notes"
+            # contains "date"); keep looking for one that actually parses
     return report
 
 
