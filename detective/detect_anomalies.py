@@ -51,15 +51,21 @@ def detect(df: pd.DataFrame) -> pd.DataFrame:
                     if "velocity burst" not in reasons[i]:
                         reasons[i].append("velocity burst")
 
-    # 4. Duplicate charges: same account+merchant+amount within 5 minutes
+    # 4. Duplicate charges: same account+merchant+amount within 5 minutes.
+    # Flag both charges in a close pair, so the analyst sees the original
+    # next to the repeat instead of only the second charge.
     key = ["account_id", "merchant", "amount"]
     for _, grp in df_sorted.groupby(key):
         if len(grp) < 2:
             continue
-        t = grp["timestamp"].sort_values()
-        gaps = t.diff().dt.total_seconds().fillna(9e9)
-        for i in grp.index[gaps.values < 300]:
-            reasons[i].append("possible duplicate charge")
+        grp = grp.sort_values("timestamp")
+        gaps = grp["timestamp"].diff().dt.total_seconds().values
+        idx = grp.index.values
+        for j in range(1, len(idx)):
+            if gaps[j] < 300:
+                for i in (idx[j - 1], idx[j]):
+                    if "possible duplicate charge" not in reasons[i]:
+                        reasons[i].append("possible duplicate charge")
 
     # 5. Foreign high-risk country OR off-hours (00:00-05:00)
     for i in df.index[df["country"].isin(HIGH_RISK_COUNTRIES)]:
