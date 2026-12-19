@@ -77,7 +77,26 @@ def test_repeat_charge_minutes_apart_is_flagged():
     dupes = [row("D1", "2025-03-15 12:00:00", "A555", "Cafe", 42.0),
              row("D2", "2025-03-15 12:02:00", "A555", "Cafe", 42.0)]
     flagged = detect(frame(ordinary() + dupes))
+    # both sides of the pair, so the original is in the review list too
+    assert "possible duplicate charge" in reasons_for(flagged, "D1")
     assert "possible duplicate charge" in reasons_for(flagged, "D2")
+
+
+def test_three_close_charges_are_all_flagged_once():
+    dupes = [row("D1", "2025-03-15 12:00:00", "A555", "Cafe", 42.0),
+             row("D2", "2025-03-15 12:02:00", "A555", "Cafe", 42.0),
+             row("D3", "2025-03-15 12:04:00", "A555", "Cafe", 42.0)]
+    flagged = detect(frame(ordinary() + dupes))
+    for tid in ("D1", "D2", "D3"):
+        assert reasons_for(flagged, tid).count("possible duplicate charge") == 1
+
+
+def test_same_charge_ten_minutes_apart_is_not_a_duplicate():
+    pair = [row("F1", "2025-03-15 12:00:00", "A555", "Cafe", 43.0),
+            row("F2", "2025-03-15 12:10:00", "A555", "Cafe", 43.0)]
+    flagged = detect(frame(ordinary() + pair))
+    assert reasons_for(flagged, "F1") == ""
+    assert reasons_for(flagged, "F2") == ""
 
 
 def test_high_risk_country_and_off_hours_are_flagged():
